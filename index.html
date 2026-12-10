@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111714">
+  <meta name="description" content="Point your phone at our menu to see the dishes in 3D.">
+  <title>TableView — 3D menu</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <style>
+    :root {
+      color-scheme: dark;
+      --accent: #d3f36b;
+      --ink: #f7f8f2;
+      --muted: #bec4b8;
+      --panel: rgb(24 30 25 / 88%);
+      --line: rgb(255 255 255 / 15%);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #111714;
+      color: var(--ink);
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; min-height: 100svh; }
+    button { font: inherit; color: inherit; }
+    button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .start-screen {
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 28px 22px calc(28px + env(safe-area-inset-bottom));
+      background:
+        radial-gradient(ellipse at 50% 35%, rgb(91 117 66 / 22%), transparent 58%),
+        #111714;
+    }
+    .welcome { width: min(100%, 390px); text-align: center; }
+    .eyebrow { margin: 0 0 8px; color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    .menu-preview {
+      display: block;
+      width: min(64vw, 226px);
+      max-height: 42svh;
+      margin: 0 auto 24px;
+      border: 1px solid rgb(255 255 255 / 13%);
+      border-radius: 12px;
+      box-shadow: 0 24px 70px rgb(0 0 0 / 42%);
+    }
+    h1 { margin: 0 auto 12px; max-width: 340px; font-size: clamp(30px, 8vw, 42px); line-height: 1.08; letter-spacing: -.04em; }
+    .intro { max-width: 320px; margin: 0 auto 24px; color: var(--muted); font-size: 15px; line-height: 1.55; }
+    .primary {
+      min-height: 54px;
+      width: 100%;
+      border: 0;
+      border-radius: 16px;
+      background: var(--accent);
+      color: #17200d;
+      font-weight: 850;
+      cursor: pointer;
+      box-shadow: 0 10px 32px rgb(211 243 107 / 18%);
+    }
+    .primary:active { transform: scale(.985); }
+    .start-note { min-height: 40px; margin: 13px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .experience { position: fixed; inset: 0; overflow: hidden; background: #090c0a; }
+    #ar-container, #ar-container canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #ar-container video { object-fit: cover; }
+    .scan-frame { position: absolute; inset: 11% 8% 30%; pointer-events: none; }
+    .corner { position: absolute; width: 36px; height: 36px; border-color: var(--accent); border-style: solid; filter: drop-shadow(0 0 8px rgb(211 243 107 / 80%)); animation: bracket 1.8s ease-in-out infinite alternate; }
+    .corner.tl { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 12px 0 0; }
+    .corner.tr { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 12px 0 0; }
+    .corner.bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 12px; }
+    .corner.br { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 12px; }
+    @keyframes bracket { to { opacity: .58; transform: scale(.94); } }
+    .scan-status {
+      position: absolute;
+      top: calc(16px + env(safe-area-inset-top));
+      left: 50%;
+      max-width: calc(100% - 32px);
+      transform: translateX(-50%);
+      padding: 10px 16px;
+      border: 1px solid rgb(255 255 255 / 12%);
+      border-radius: 999px;
+      background: rgb(16 20 17 / 75%);
+      backdrop-filter: blur(14px);
+      text-align: center;
+      font-size: 13px;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+    .scan-status[data-state="found"] { color: var(--accent); }
+    .scan-status[data-state="lost"] { color: #ffd28b; }
+    .tray {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+      border-top: 1px solid rgb(255 255 255 / 17%);
+      border-radius: 22px 22px 0 0;
+      background: var(--panel);
+      backdrop-filter: blur(24px) saturate(1.3);
+      box-shadow: 0 -12px 42px rgb(0 0 0 / 23%);
+    }
+    .dish-strip { display: flex; gap: 12px; overflow-x: auto; padding: 0 2px 10px; scrollbar-width: none; }
+    .dish-strip::-webkit-scrollbar { display: none; }
+    .dish-choice { flex: 0 0 58px; min-height: 68px; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 0; border: 0; background: transparent; opacity: .72; cursor: pointer; }
+    .dish-choice img { width: 48px; height: 48px; border: 2px solid transparent; border-radius: 50%; background: #30362e; object-fit: cover; }
+    .dish-choice[aria-pressed="true"] { opacity: 1; }
+    .dish-choice[aria-pressed="true"] img { border-color: var(--accent); }
+    .dish-choice span { max-width: 68px; overflow: hidden; color: var(--muted); font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .dish-choice[aria-pressed="true"] span { color: var(--ink); }
+    .dish-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+    .dish-name-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+    .dish-name { overflow: hidden; margin: 0; font-size: 19px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+    .dish-price { flex: none; color: var(--accent); font-size: 15px; font-weight: 850; }
+    .dish-description { overflow: hidden; margin: 4px 0 0; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .add-button { min-width: 122px; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 13px; background: var(--accent); color: #17200d; font-size: 13px; font-weight: 850; cursor: pointer; }
+    .order-count { min-width: 23px; height: 23px; display: grid; place-items: center; padding: 0 6px; border-radius: 999px; background: #26321c; color: #e7f8b8; font-size: 11px; }
+    .error-message { position: absolute; right: 16px; bottom: calc(244px + env(safe-area-inset-bottom)); left: 16px; padding: 12px 14px; border: 1px solid rgb(255 195 131 / 40%); border-radius: 14px; background: rgb(37 25 17 / 92%); color: #ffe4c5; font-size: 13px; line-height: 1.45; }
+    .error-message button { min-height: 44px; margin-top: 8px; padding: 0 12px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 10px; background: transparent; font-weight: 750; cursor: pointer; }
+    @media (max-height: 650px) {
+      .scan-frame { bottom: 36%; }
+      .menu-preview { width: min(44vw, 155px); max-height: 31svh; margin-bottom: 14px; }
+      .intro { margin-bottom: 16px; }
+      .dish-choice { min-height: 58px; }
+      .dish-choice img { width: 40px; height: 40px; }
+      .tray { padding-top: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "mind-ar": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main>
+    <section class="start-screen" id="start-screen" aria-labelledby="page-title">
+      <div class="welcome">
+        <p class="eyebrow">TableView · 3D menu</p>
+        <img class="menu-preview" src="menu/sample-menu.svg" alt="Sample Tiffin Room menu">
+        <h1 id="page-title">Scan the menu to see dishes in 3D</h1>
+        <p class="intro">Point your phone camera at the printed menu and tap a dish to explore it.</p>
+        <button class="primary" id="start-camera" type="button">Start camera</button>
+        <p class="start-note" id="start-message" role="status">Camera permission is requested only after you tap the button.</p>
+      </div>
+    </section>
+
+    <section class="experience" id="experience" aria-label="Augmented reality menu" hidden>
+      <div id="ar-container"></div>
+      <div class="scan-frame" aria-hidden="true">
+        <span class="corner tl"></span><span class="corner tr"></span>
+        <span class="corner bl"></span><span class="corner br"></span>
+      </div>
+      <div class="scan-status" id="scan-status" data-state="scanning" role="status">Point your camera at the menu</div>
+      <aside class="error-message" id="runtime-error" role="alert" hidden></aside>
+      <section class="tray" aria-label="Selected dish">
+        <nav class="dish-strip" id="dish-strip" aria-label="Choose a dish"></nav>
+        <div class="dish-details" aria-live="polite">
+          <div>
+            <div class="dish-name-row"><h2 class="dish-name" id="dish-name"></h2><span class="dish-price" id="dish-price"></span></div>
+            <p class="dish-description" id="dish-description"></p>
+          </div>
+          <button class="add-button" id="add-order" type="button">
+            <span>Add to order</span><span class="order-count" id="order-count" aria-label="Items in order">0</span>
+          </button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { MindARThree } from "mind-ar";
+
+    const dishes = [
+      { id: "masala-dosa", name: "Masala Dosa", price: 90, description: "Crisp dosa with spiced potato, sambar and chutneys.", model: "models/masala-dosa.glb", thumb: "thumbs/masala-dosa.png", spot: { x: 0.29, y: 0.263, radius: 0.081 } },
+      { id: "idli-sambar", name: "Idli Sambar", price: 60, description: "Soft steamed idlis with hot sambar and coconut chutney.", model: "models/idli-sambar.glb", thumb: "thumbs/idli-sambar.png", spot: { x: 0.71, y: 0.263, radius: 0.081 } },
+      { id: "paneer-tikka", name: "Paneer Tikka", price: 220, description: "Chargrilled paneer, peppers and onion with mint chutney.", model: "models/paneer-tikka.glb", thumb: "thumbs/paneer-tikka.png", spot: { x: 0.29, y: 0.506, radius: 0.081 } },
+      { id: "gulab-jamun", name: "Gulab Jamun", price: 70, description: "Warm milk dumplings in rose and cardamom syrup.", model: "models/gulab-jamun.glb", thumb: "thumbs/gulab-jamun.png", spot: { x: 0.71, y: 0.506, radius: 0.081 } },
+      { id: "filter-coffee", name: "Filter Coffee", price: 40, description: "Strong South Indian coffee with frothy hot milk.", model: "models/filter-coffee.glb", thumb: "thumbs/filter-coffee.png", spot: { x: 0.29, y: 0.749, radius: 0.081 } }
+    ];
+    const menuImageAspect = 1.4;
+    const $ = id => document.getElementById(id);
+    const startScreen = $("start-screen");
+    const experience = $("experience");
+    const startButton = $("start-camera");
+    const startMessage = $("start-message");
+    const scanStatus = $("scan-status");
+    const runtimeError = $("runtime-error");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const orderKey = "tableview-ar-order";
+    let orderCount = 0;
+    try { orderCount = Number(localStorage.getItem(orderKey)) || 0; } catch { /* Storage is optional. */ }
+    $("order-count").textContent = String(orderCount);
+
+    let mindar;
+    let anchor;
+    let renderer;
+    let isTracked = false;
+    let hasSeenTarget = false;
+    let hasSelectedInitialDish = false;
+    let selectedDish = dishes[0];
+    let dishObjects = new Map();
+    let markerObjects = [];
+    let tapAreas = [];
+    let previousFrameTime = 0;
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    const setStatus = (state, text) => {
+      scanStatus.dataset.state = state;
+      scanStatus.textContent = text;
+    };
+
+    const renderDishChoices = () => {
+      const strip = $("dish-strip");
+      strip.replaceChildren(...dishes.map(dish => {
+        const button = document.createElement("button");
+        button.className = "dish-choice";
+        button.type = "button";
+        button.dataset.dishId = dish.id;
+        button.setAttribute("aria-pressed", String(dish.id === selectedDish.id));
+        button.setAttribute("aria-label", `View ${dish.name}, ₹${dish.price}`);
+        const image = document.createElement("img");
+        image.src = dish.thumb;
+        image.alt = "";
+        image.width = 48;
+        image.height = 48;
+        const label = document.createElement("span");
+        label.textContent = dish.name;
+        button.append(image, label);
+        return button;
+      }));
+    };
+
+    const updateDishDetails = () => {
+      $("dish-name").textContent = selectedDish.name;
+      $("dish-price").textContent = `₹${selectedDish.price}`;
+      $("dish-description").textContent = selectedDish.description;
+      document.querySelectorAll(".dish-choice").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.dishId === selectedDish.id));
+      });
+    };
+
+    const selectDish = dish => {
+      selectedDish = dish;
+      dishObjects.forEach((object, id) => {
+        object.root.visible = isTracked && id === dish.id;
+        if (id === dish.id) object.popStartedAt = performance.now();
+      });
+      markerObjects.forEach(({ ring, dish: markerDish }) => {
+        ring.material.color.set(markerDish.id === dish.id ? 0xd3f36b : 0xf3f5e9);
+        ring.material.opacity = markerDish.id === dish.id ? 1 : 0.72;
+      });
+      updateDishDetails();
+    };
+
+    const makeLabel = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 384;
+      canvas.height = 96;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "rgba(12, 17, 13, 0.86)";
+      context.beginPath();
+      context.roundRect(5, 5, 374, 86, 43);
+      context.fill();
+      context.fillStyle = "#f8f9f4";
+      context.font = "700 36px system-ui, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText("VIEW IN 3D", 192, 49);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      return texture;
+    };
+
+    const addMarkers = () => {
+      const labelTexture = makeLabel();
+      for (const dish of dishes) {
+        const { x, y, radius } = dish.spot;
+        const positionX = x - 0.5;
+        const positionY = (0.5 - y) * menuImageAspect;
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(radius * 0.68, radius * 0.84, 48),
+          new THREE.MeshBasicMaterial({ color: 0xf3f5e9, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+        );
+        ring.position.set(positionX, positionY, 0.06);
+        ring.userData.baseRadius = radius;
+        ring.renderOrder = 2;
+        anchor.group.add(ring);
+
+        const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthTest: false }));
+        label.position.set(positionX, positionY - radius * 1.38, 0.065);
+        label.scale.set(radius * 2.45, radius * 0.62, 1);
+        label.renderOrder = 3;
+        anchor.group.add(label);
+
+        const hitArea = new THREE.Mesh(
+          new THREE.CircleGeometry(radius * 1.65, 32),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false, side: THREE.DoubleSide })
+        );
+        hitArea.position.set(positionX, positionY, 0.08);
+        hitArea.userData.dishId = dish.id;
+        anchor.group.add(hitArea);
+        tapAreas.push(hitArea);
+        markerObjects.push({ ring, dish });
+
+        const root = new THREE.Group();
+        root.position.set(positionX, positionY, 0.025);
+        root.rotation.x = Math.PI / 2;
+        root.visible = false;
+        anchor.group.add(root);
+        dishObjects.set(dish.id, { root, spinGroup: null, popStartedAt: 0 });
+      }
+      hasSelectedInitialDish = true;
+      selectDish(selectedDish);
+    };
+
+    const loadDishModels = async () => {
+      const loader = new GLTFLoader();
+      const loaded = await Promise.all(dishes.map(dish => new Promise((resolve, reject) => {
+        loader.load(dish.model, resolve, undefined, error => reject(new Error(`Could not load ${dish.name}: ${error.message}`)));
+      })));
+
+      loaded.forEach((gltf, index) => {
+        const dish = dishes[index];
+        const object = dishObjects.get(dish.id);
+        const model = gltf.scene;
+        model.updateMatrixWorld(true);
+        const bounds = new THREE.Box3().setFromObject(model);
+        const size = bounds.getSize(new THREE.Vector3());
+        const width = Math.max(size.x, size.z);
+        if (!Number.isFinite(width) || width <= 0) throw new Error(`The model for ${dish.name} has no measurable size.`);
+        const scale = (dish.spot.radius * 1.72) / width;
+        model.scale.setScalar(scale);
+        model.position.set(
+          -(bounds.min.x + bounds.max.x) * 0.5 * scale,
+          -bounds.min.y * scale,
+          -(bounds.min.z + bounds.max.z) * 0.5 * scale
+        );
+        const spinGroup = new THREE.Group();
+        spinGroup.add(model);
+        object.root.add(spinGroup);
+        object.spinGroup = spinGroup;
+      });
+      if (isTracked) selectDish(selectedDish);
+    };
+
+    const setupExperience = async () => {
+      if (mindar) mindar.stop();
+      mindar = undefined;
+      anchor = undefined;
+      renderer = undefined;
+      isTracked = false;
+      hasSeenTarget = false;
+      hasSelectedInitialDish = false;
+      previousFrameTime = 0;
+      dishObjects = new Map();
+      markerObjects = [];
+      tapAreas = [];
+      $("ar-container").replaceChildren();
+      startButton.disabled = true;
+      startButton.textContent = "Starting camera…";
+      runtimeError.hidden = true;
+      experience.hidden = false;
+      startScreen.hidden = true;
+      renderDishChoices();
+      updateDishDetails();
+
+      try {
+        mindar = new MindARThree({ container: $("ar-container"), imageTargetSrc: "targets.mind", maxTrack: 1 });
+        anchor = mindar.addAnchor(0);
+        renderer = mindar.renderer;
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        mindar.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        pmrem.dispose();
+        mindar.scene.add(new THREE.HemisphereLight(0xfff4df, 0x383c32, 1.5));
+        const keyLight = new THREE.DirectionalLight(0xfff0d7, 2.2);
+        keyLight.position.set(1, 2, 3);
+        mindar.scene.add(keyLight);
+
+        anchor.onTargetFound = () => {
+          isTracked = true;
+          hasSeenTarget = true;
+          setStatus("found", "Menu found · tap a glowing dish");
+          if (!hasSelectedInitialDish && dishObjects.size) {
+            hasSelectedInitialDish = true;
+            selectDish(dishes[0]);
+          } else {
+            selectDish(selectedDish);
+          }
+        };
+        anchor.onTargetLost = () => {
+          isTracked = false;
+          setStatus("lost", "Menu lost — point at it again");
+          dishObjects.forEach(object => { object.root.visible = false; });
+        };
+
+        addMarkers();
+        renderer.setAnimationLoop(time => {
+          const delta = previousFrameTime ? Math.min(time - previousFrameTime, 50) : 0;
+          previousFrameTime = time;
+          if (!reducedMotion) {
+            for (const { ring } of markerObjects) {
+              const pulse = 1 + Math.sin(time * 0.003) * 0.055;
+              ring.scale.setScalar(pulse);
+            }
+          }
+          for (const object of dishObjects.values()) {
+            if (!object.root.visible) continue;
+            if (!reducedMotion && object.spinGroup) object.spinGroup.rotation.y += delta * 0.0004;
+            const progress = reducedMotion ? 1 : Math.min(1, (time - object.popStartedAt) / 360);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            object.root.scale.setScalar(0.6 + eased * 0.4);
+          }
+          renderer.render(mindar.scene, mindar.camera);
+        });
+
+        await mindar.start();
+        setStatus("scanning", "Loading 3D dishes…");
+        await loadDishModels();
+        const state = isTracked ? "found" : hasSeenTarget ? "lost" : "scanning";
+        const message = isTracked ? "Menu found · tap a glowing dish" : hasSeenTarget ? "Menu lost — point at it again" : "Point your camera at the menu";
+        setStatus(state, message);
+        startButton.disabled = false;
+      } catch (error) {
+        if (mindar) mindar.stop();
+        experience.hidden = true;
+        startScreen.hidden = false;
+        startButton.disabled = false;
+        startButton.textContent = "Try camera again";
+        startMessage.textContent = `Camera or AR could not start. Allow camera access in your browser settings, then open this page in Chrome or Safari—not inside Instagram or WhatsApp. ${error.message}`;
+      }
+    };
+
+    $("add-order").addEventListener("click", () => {
+      orderCount += 1;
+      $("order-count").textContent = String(orderCount);
+      try { localStorage.setItem(orderKey, String(orderCount)); } catch { /* The in-memory count still works. */ }
+    });
+    $("dish-strip").addEventListener("click", event => {
+      const button = event.target.closest("[data-dish-id]");
+      if (button) button.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+    });
+    $("ar-container").addEventListener("pointerup", event => {
+      if (!renderer || !tapAreas.length) return;
+      const bounds = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
+      pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, mindar.camera);
+      const hit = raycaster.intersectObjects(tapAreas, false)[0];
+      if (hit) selectDish(dishes.find(dish => dish.id === hit.object.userData.dishId));
+    });
+    startButton.addEventListener("click", setupExperience);
+    window.addEventListener("pagehide", () => { if (mindar) mindar.stop(); });
+  </script>
+</body>
+</html>

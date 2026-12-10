@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111714">
+  <title>Compile a menu image · TableView</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #111714; color: #f7f8f2; --accent: #d3f36b; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 24px; }
+    main { width: min(100%, 520px); padding: 26px; border: 1px solid #ffffff20; border-radius: 22px; background: #1a211c; }
+    h1 { margin: 0 0 10px; font-size: 28px; }
+    p { color: #c1c8bb; line-height: 1.55; }
+    label { display: grid; gap: 8px; margin: 22px 0 14px; font-weight: 750; }
+    input { width: 100%; min-height: 48px; padding: 10px; border: 1px solid #ffffff33; border-radius: 12px; color: inherit; background: #111714; }
+    button, .download { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; margin: 4px 8px 0 0; padding: 0 18px; border: 0; border-radius: 12px; background: var(--accent); color: #18200d; font: inherit; font-weight: 850; text-decoration: none; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #status { min-height: 26px; margin: 16px 0 4px; font-size: 14px; }
+    #preview { display: none; width: min(100%, 260px); max-height: 340px; margin-top: 18px; border-radius: 10px; object-fit: contain; background: #0c100d; }
+    .help { margin-bottom: 0; font-size: 13px; }
+    a { color: var(--accent); }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "mindar-compiler": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main>
+    <p>TABLEVIEW · IMAGE TRACKING</p>
+    <h1>Compile your menu image</h1>
+    <p>Choose the exact image that will be printed on your menu. The image is processed in this browser; the resulting target file downloads to your device.</p>
+    <form id="compile-form">
+      <label for="menu-image">Menu image (PNG, JPEG, WebP or the sample SVG)
+        <input id="menu-image" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" required>
+      </label>
+      <button id="compile-button" type="submit">Compile target</button>
+    </form>
+    <p id="status" role="status">Use a sharp, well-lit image with detailed, high-contrast features.</p>
+    <img id="preview" alt="Selected menu image preview">
+    <p class="help">After download, put the file in the same folder as <code>index.html</code> and name it <code>targets.mind</code>. <a href="menu/sample-menu.svg">Open the sample menu image</a>.</p>
+  </main>
+  <script type="module">
+    import { Compiler } from "mindar-compiler";
+
+    const form = document.getElementById("compile-form");
+    const fileInput = document.getElementById("menu-image");
+    const button = document.getElementById("compile-button");
+    const status = document.getElementById("status");
+    const preview = document.getElementById("preview");
+    let previewUrl;
+
+    fileInput.addEventListener("change", () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      previewUrl = URL.createObjectURL(file);
+      preview.src = previewUrl;
+      preview.style.display = "block";
+      status.textContent = `${file.name} · ${(file.size / 1024).toFixed(0)} KB`;
+    });
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const file = fileInput.files?.[0];
+      if (!file) {
+        status.textContent = "Choose a menu image before compiling.";
+        return;
+      }
+      button.disabled = true;
+      status.textContent = "Preparing image…";
+      try {
+        const image = new Image();
+        const imageUrl = URL.createObjectURL(file);
+        image.src = imageUrl;
+        try {
+          await image.decode();
+        } finally {
+          URL.revokeObjectURL(imageUrl);
+        }
+        const compiler = new Compiler();
+        await compiler.compileImageTargets([image], progress => {
+          const percent = progress > 1 ? progress : progress * 100;
+          status.textContent = `Compiling image target… ${Math.round(Math.max(0, Math.min(100, percent)))}%`;
+        });
+        const targetData = await compiler.exportData();
+        const url = URL.createObjectURL(new Blob([targetData], { type: "application/octet-stream" }));
+        const download = document.createElement("a");
+        download.href = url;
+        download.download = "targets.mind";
+        download.className = "download";
+        download.textContent = "Download targets.mind";
+        document.querySelector(".download")?.remove();
+        form.append(download);
+        download.click();
+        status.textContent = "Target compiled. Save targets.mind beside index.html and replace the old target file.";
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } catch (error) {
+        status.textContent = `Could not compile this image: ${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
